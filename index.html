@@ -54,10 +54,10 @@ $("meaning").textContent = A[1] === "approve" ? (MEAN[q.get("h")] || "Approval."
   A[1] === "changes" ? "I do not approve this revision; the author must change it as described below." : "My comment for the author (no approval).";
 if (A[1] !== "approve") { $("go").className = A[1] === "changes" ? "changes" : ""; }
 const app = new msal.PublicClientApplication({auth: {clientId: CFG.clientId, authority: "https://login.microsoftonline.com/" + CFG.tenantId,
-  redirectUri: location.origin + location.pathname}, cache: {cacheLocation: "sessionStorage"}});
-async function send(r) {
-  const st = JSON.parse(sessionStorage.getItem("rpdsign") || "{}");
-  const tok = await app.acquireTokenSilent({scopes: ["Mail.Send"], account: r.account});
+  redirectUri: location.origin + location.pathname}, cache: {cacheLocation: "localStorage"}});
+async function send(r, st) {
+  // the sign-in itself returns the Graph token (Mail.Send was requested with it); fall back to a silent call
+  const tok = r.accessToken ? {accessToken: r.accessToken} : await app.acquireTokenSilent({scopes: ["Mail.Send"], account: r.account});
   const signedAt = Math.floor(Date.now() / 1000);
   const subject = `QMS SIGN ${st.a.toUpperCase()} ${st.b} ${st.h}`;
   const body = ["Action: " + st.a, "Change: " + st.b, "Role: " + st.h, "Documents: " + st.d, "Revisions: " + st.r,
@@ -76,17 +76,29 @@ async function sign() {
   if (CFG.clientId.startsWith("__")) { $("status").innerHTML = '<span class="err">Signing is not switched on yet (the QMS go-live is not finished). Nothing was recorded.</span>'; return; }
   const cmt = $("cmt").value.trim();
   if (A[1] !== "approve" && !cmt) { $("status").innerHTML = '<span class="err">Please write what should change.</span>'; return; }
-  sessionStorage.setItem("rpdsign", JSON.stringify({a: A[1], b: q.get("b"), h: q.get("h"), d: q.get("d") || "", r: q.get("r") || "",
-    m: $("meaning").textContent, c: cmt, back: location.search}));
+  const st = {a: A[1], b: q.get("b"), h: q.get("h"), d: q.get("d") || "", r: q.get("r") || "",
+    m: $("meaning").textContent, c: cmt, back: location.search};
+  sessionStorage.setItem("rpdsign", JSON.stringify(st));
   $("go").disabled = true; $("status").textContent = "Opening the Microsoft sign-in...";
-  await app.loginRedirect({scopes: ["openid", "profile", "email", "Mail.Send"], prompt: "login", extraQueryParameters: {max_age: "0"}});
+  // the signing choice also travels inside the sign-in request (state), so a phone that switches tab or app keeps it
+  await app.loginRedirect({scopes: ["openid", "profile", "email", "Mail.Send"], prompt: "login", extraQueryParameters: {max_age: "0"},
+    state: JSON.stringify(st)});
+}
+function failed(msg) {
+  $("status").innerHTML = '<span class="err">Not signed: ' + msg + ' Nothing was recorded.</span> ' +
+    '<button id="again" type="button">Try again</button>';
+  $("again").addEventListener("click", () => { location.href = location.origin + location.pathname + ((saved && saved.back) || location.search); });
+  $("go").disabled = false;
 }
 app.handleRedirectPromise().then(r => {
-  if (r && sessionStorage.getItem("rpdsign")) {
-    const st = JSON.parse(sessionStorage.getItem("rpdsign"));
-    $("cmt").value = st.c; $("status").textContent = "Recording your signature...";
-    return send(r);
-  }
-}).catch(e => { $("status").innerHTML = '<span class="err">Not signed: ' + (e.message || e) + '. Nothing was recorded; try again.</span>'; $("go").disabled = false; });
+  if (!r) return;
+  let st = null;
+  try { st = JSON.parse(sessionStorage.getItem("rpdsign") || "null") || JSON.parse(r.state || "null"); } catch (e) {}
+  if (!st || !st.b) { failed("the sign-in finished, but this page lost which document you were signing. Open the button in the e-mail again."); return; }
+  $("act").textContent = ({approve: "Approve", changes: "Request changes", comment: "Comment"})[st.a] || st.a;
+  $("docs").textContent = st.d; $("revs").textContent = st.r; $("hat").textContent = st.h; $("branch").textContent = st.b;
+  $("meaning").textContent = st.m; $("cmt").value = st.c; $("status").textContent = "Recording your signature...";
+  return send(r, st);
+}).catch(e => failed((e && (e.errorMessage || e.message)) || String(e)));
 $("go").addEventListener("click", sign);
 </script></body></html>
