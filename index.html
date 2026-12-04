@@ -33,7 +33,7 @@ a{color:var(--brand)}.readbtn{display:block;text-align:center;padding:12px;borde
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js" integrity="sha384-OJTwghM0Gh3Zc+gmd6l0lz1pFw9KuHHq0mSEZgmQEKgMnuSWWDb3bU9KzuD7w2hU" crossorigin="anonymous"></script>
 <script>
-const CFG = {clientId: "__CLIENT_ID__", tenantId: "fa44ea35-23b7-40af-bd48-92e2ddd019f3", mailbox: "quality@robustproductdevelopment.com"};
+const CFG = {clientId: "753fe0af-9a5e-4682-9b3b-29477b2dbb76", tenantId: "fa44ea35-23b7-40af-bd48-92e2ddd019f3", mailbox: "quality@robustproductdevelopment.com"};
 const saved = JSON.parse(sessionStorage.getItem("rpdsign") || "null");
 const q = new URLSearchParams(saved ? saved.back : location.search);
 const A = {approve: ["Approve", "approve"], changes: ["Request changes", "changes"], comment: ["Comment", "comment"]}[q.get("a")] || ["Approve", "approve"];
