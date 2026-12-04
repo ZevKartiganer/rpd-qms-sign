@@ -54,8 +54,7 @@ async function send(r) {
   const signedAt = Math.floor(Date.now() / 1000);
   const subject = `QMS SIGN ${st.a.toUpperCase()} ${st.b} ${st.h}`;
   const body = ["Action: " + st.a, "Change: " + st.b, "Role: " + st.h, "Documents: " + st.d, "Revisions: " + st.r,
-    "Meaning: " + st.m, "Comment: " + st.c, "Signed-at: " + signedAt, "Id-token: " + r.idToken].join("
-");
+    "Meaning: " + st.m, "Comment: " + st.c, "Signed-at: " + signedAt, "Id-token: " + r.idToken].join(String.fromCharCode(10));
   const res = await fetch("https://graph.microsoft.com/v1.0/me/sendMail", {method: "POST",
     headers: {"Authorization": "Bearer " + tok.accessToken, "Content-Type": "application/json"},
     body: JSON.stringify({message: {subject, body: {contentType: "Text", content: body},
