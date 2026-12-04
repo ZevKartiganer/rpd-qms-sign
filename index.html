@@ -12,7 +12,7 @@ dl{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;margin:10px 0}dt{co
 textarea{width:100%;box-sizing:border-box;min-height:90px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px}
 button{width:100%;padding:14px;font:600 17px "Segoe UI",Arial;border:0;border-radius:8px;color:#fff;background:var(--brand);margin-top:12px}
 button.changes{background:var(--bad)}button:disabled{opacity:.5}
-a{color:var(--brand)}.ok{color:#1d6b2f;font-weight:600}.err{color:var(--bad);font-weight:600}small{color:var(--muted)}
+a{color:var(--brand)}.readbtn{display:block;text-align:center;padding:12px;border:2px solid var(--brand);border-radius:8px;font-weight:600;text-decoration:none}.readbtn.done{border-color:#1d6b2f;color:#1d6b2f}.ok{color:#1d6b2f;font-weight:600}.err{color:var(--bad);font-weight:600}small{color:var(--muted)}
 </style></head>
 <body><main>
 <p class="mark">Robust Product Development - Confidential &amp; Proprietary</p>
@@ -20,10 +20,11 @@ a{color:var(--brand)}.ok{color:#1d6b2f;font-weight:600}.err{color:var(--bad);fon
   <h1 id="title">RPD QMS electronic signature</h1>
   <dl><dt>Action</dt><dd id="act"></dd><dt>Documents</dt><dd id="docs"></dd><dt>Revision</dt><dd id="revs"></dd>
       <dt>Role</dt><dd id="hat"></dd><dt>Change</dt><dd id="branch"></dd></dl>
-  <p><a id="read" target="_blank" rel="noopener">Read the draft and its redline first</a></p>
+  <p><a id="read" target="_blank" rel="noopener" class="readbtn">Step 1: open the document to read it</a></p>
+  <p id="gate"><small>Step 2 unlocks after you open the document.</small></p>
   <div class="meaning" id="meaning"></div>
-  <label for="cmt" id="cmtlabel">Comment</label><textarea id="cmt" placeholder="Optional for approval; required to request changes or comment"></textarea>
-  <button id="go">Sign with Microsoft</button>
+  <label for="cmt" id="cmtlabel">Comment</label><textarea id="cmt" disabled placeholder="Optional for approval; required to request changes or comment"></textarea>
+  <button id="go" disabled>Step 2: sign with Microsoft</button>
   <p><small>You will be asked to sign in again (user name, password and the usual verification). That fresh sign-in is your
   electronic signature under 21 CFR Part 11: it is unique to you and is recorded with your printed name, the date and time,
   and the meaning above. You agreed to this in your e-signature agreement (TPL-01).</small></p>
@@ -43,6 +44,12 @@ const MEAN = {author: "I authored this revision and it is ready for review.", EN
 const $ = id => document.getElementById(id);
 $("act").textContent = A[0]; $("docs").textContent = q.get("d") || ""; $("revs").textContent = q.get("r") || "";
 $("hat").textContent = q.get("h") || ""; $("branch").textContent = q.get("b") || ""; $("read").href = q.get("l") || "#";
+const READKEY = "rpdread:" + (q.get("b") || "") + ":" + (q.get("h") || "") + ":" + (q.get("r") || "");
+function unlock() { $("cmt").disabled = false; $("go").disabled = false; $("read").classList.add("done");
+  $("read").textContent = "Document opened (open it again)"; $("gate").innerHTML = "<small>You opened the document. You can now comment and sign.</small>"; }
+if (!q.get("l")) { $("gate").innerHTML = '<span class="err">This link has no document. Use the button in the QMS e-mail.</span>'; }
+$("read").addEventListener("click", () => { try { sessionStorage.setItem(READKEY, String(Date.now())); } catch (e) {} unlock(); });
+try { if (sessionStorage.getItem(READKEY)) unlock(); } catch (e) {}
 $("meaning").textContent = A[1] === "approve" ? (MEAN[q.get("h")] || "Approval.") :
   A[1] === "changes" ? "I do not approve this revision; the author must change it as described below." : "My comment for the author (no approval).";
 if (A[1] !== "approve") { $("go").className = A[1] === "changes" ? "changes" : ""; }
@@ -65,6 +72,8 @@ async function send(r) {
   $("go").disabled = true;
 }
 async function sign() {
+  if ($("go").disabled) return;
+  if (CFG.clientId.startsWith("__")) { $("status").innerHTML = '<span class="err">Signing is not switched on yet (the QMS go-live is not finished). Nothing was recorded.</span>'; return; }
   const cmt = $("cmt").value.trim();
   if (A[1] !== "approve" && !cmt) { $("status").innerHTML = '<span class="err">Please write what should change.</span>'; return; }
   sessionStorage.setItem("rpdsign", JSON.stringify({a: A[1], b: q.get("b"), h: q.get("h"), d: q.get("d") || "", r: q.get("r") || "",
