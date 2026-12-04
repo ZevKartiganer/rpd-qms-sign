@@ -30,7 +30,7 @@ a{color:var(--brand)}.ok{color:#1d6b2f;font-weight:600}.err{color:var(--bad);fon
   <p id="status"></p>
 </div>
 </main>
-<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js" integrity="sha384-OJTwghM0Gh3Zc+gmd6l0lz1pFw9KuHHq0mSEZgmQEKgMnuSWWDb3bU9KzuD7w2hU" crossorigin="anonymous"></script>
 <script>
 const CFG = {clientId: "__CLIENT_ID__", tenantId: "fa44ea35-23b7-40af-bd48-92e2ddd019f3", mailbox: "quality@robustproductdevelopment.com"};
 const saved = JSON.parse(sessionStorage.getItem("rpdsign") || "null");
