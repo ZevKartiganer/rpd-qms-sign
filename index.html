@@ -78,11 +78,14 @@ async function sign() {
   if (A[1] !== "approve" && !cmt) { $("status").innerHTML = '<span class="err">Please write what should change.</span>'; return; }
   const st = {a: A[1], b: q.get("b"), h: q.get("h"), d: q.get("d") || "", r: q.get("r") || "",
     m: $("meaning").textContent, c: cmt, back: location.search};
+  // the choice and comment stay in this browser (any length); only a short id travels in the sign-in request, so a
+  // phone that switches tab keeps it and the Microsoft address never gets too long (AADSTS90015)
+  const id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
   sessionStorage.setItem("rpdsign", JSON.stringify(st));
+  try { localStorage.setItem("rpdsign:" + id, JSON.stringify(st)); } catch (e) {}
   $("go").disabled = true; $("status").textContent = "Opening the Microsoft sign-in...";
-  // the signing choice also travels inside the sign-in request (state), so a phone that switches tab or app keeps it
   await app.loginRedirect({scopes: ["openid", "profile", "email", "Mail.Send"], prompt: "login", extraQueryParameters: {max_age: "0"},
-    state: JSON.stringify(st)});
+    state: id});
 }
 function failed(msg) {
   $("status").innerHTML = '<span class="err">Not signed: ' + msg + ' Nothing was recorded.</span> ' +
@@ -93,7 +96,8 @@ function failed(msg) {
 app.handleRedirectPromise().then(r => {
   if (!r) return;
   let st = null;
-  try { st = JSON.parse(sessionStorage.getItem("rpdsign") || "null") || JSON.parse(r.state || "null"); } catch (e) {}
+  try { st = JSON.parse(sessionStorage.getItem("rpdsign") || "null") || JSON.parse(localStorage.getItem("rpdsign:" + (r.state || "")) || "null"); } catch (e) {}
+  try { if (r.state) localStorage.removeItem("rpdsign:" + r.state); } catch (e) {}
   if (!st || !st.b) { failed("the sign-in finished, but this page lost which document you were signing. Open the button in the e-mail again."); return; }
   $("act").textContent = ({approve: "Approve", changes: "Request changes", comment: "Comment"})[st.a] || st.a;
   $("docs").textContent = st.d; $("revs").textContent = st.r; $("hat").textContent = st.h; $("branch").textContent = st.b;
