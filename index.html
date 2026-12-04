@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RPD QMS e-signature</title>
+<style>
+:root{--ink:#1b2430;--muted:#5b6675;--brand:#1F3864;--bad:#8a1c1c;--bg:#f6f7f9;--card:#fff;--line:#d9dee5}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,Arial,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:12px 0}
+h1{font-size:20px;margin:6px 0 2px}.mark{color:#7A0019;font-size:12px}
+dl{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;margin:10px 0}dt{color:var(--muted)}dd{margin:0;font-weight:600}
+.meaning{border-left:4px solid var(--brand);padding:8px 12px;background:#eef2f8;margin:10px 0}
+textarea{width:100%;box-sizing:border-box;min-height:90px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px}
+button{width:100%;padding:14px;font:600 17px "Segoe UI",Arial;border:0;border-radius:8px;color:#fff;background:var(--brand);margin-top:12px}
+button.changes{background:var(--bad)}button:disabled{opacity:.5}
+a{color:var(--brand)}.ok{color:#1d6b2f;font-weight:600}.err{color:var(--bad);font-weight:600}small{color:var(--muted)}
+</style></head>
+<body><main>
+<p class="mark">Robust Product Development - Confidential &amp; Proprietary</p>
+<div class="card">
+  <h1 id="title">RPD QMS electronic signature</h1>
+  <dl><dt>Action</dt><dd id="act"></dd><dt>Documents</dt><dd id="docs"></dd><dt>Revision</dt><dd id="revs"></dd>
+      <dt>Role</dt><dd id="hat"></dd><dt>Change</dt><dd id="branch"></dd></dl>
+  <p><a id="read" target="_blank" rel="noopener">Read the draft and its redline first</a></p>
+  <div class="meaning" id="meaning"></div>
+  <label for="cmt" id="cmtlabel">Comment</label><textarea id="cmt" placeholder="Optional for approval; required to request changes or comment"></textarea>
+  <button id="go">Sign with Microsoft</button>
+  <p><small>You will be asked to sign in again (user name, password and the usual verification). That fresh sign-in is your
+  electronic signature under 21 CFR Part 11: it is unique to you and is recorded with your printed name, the date and time,
+  and the meaning above. You agreed to this in your e-signature agreement (TPL-01).</small></p>
+  <p id="status"></p>
+</div>
+</main>
+<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+<script>
+const CFG = {clientId: "__CLIENT_ID__", tenantId: "fa44ea35-23b7-40af-bd48-92e2ddd019f3", mailbox: "quality@robustproductdevelopment.com"};
+const saved = JSON.parse(sessionStorage.getItem("rpdsign") || "null");
+const q = new URLSearchParams(saved ? saved.back : location.search);
+const A = {approve: ["Approve", "approve"], changes: ["Request changes", "changes"], comment: ["Comment", "comment"]}[q.get("a")] || ["Approve", "approve"];
+const MEAN = {author: "I authored this revision and it is ready for review.", ENG: "Engineering approval: technically correct and complete.",
+  DA: "Design assurance approval: design controls and traceability are met.", QA: "Quality approval: complies with the QMS and regulations.",
+  RA: "Regulatory approval: regulatory requirements are met.", OPS: "Operations approval: can be built, inspected and supported as written.",
+  MGT: "Management approval: resources and risk accepted for release."};
+const $ = id => document.getElementById(id);
+$("act").textContent = A[0]; $("docs").textContent = q.get("d") || ""; $("revs").textContent = q.get("r") || "";
+$("hat").textContent = q.get("h") || ""; $("branch").textContent = q.get("b") || ""; $("read").href = q.get("l") || "#";
+$("meaning").textContent = A[1] === "approve" ? (MEAN[q.get("h")] || "Approval.") :
+  A[1] === "changes" ? "I do not approve this revision; the author must change it as described below." : "My comment for the author (no approval).";
+if (A[1] !== "approve") { $("go").className = A[1] === "changes" ? "changes" : ""; }
+const app = new msal.PublicClientApplication({auth: {clientId: CFG.clientId, authority: "https://login.microsoftonline.com/" + CFG.tenantId,
+  redirectUri: location.origin + location.pathname}, cache: {cacheLocation: "sessionStorage"}});
+async function send(r) {
+  const st = JSON.parse(sessionStorage.getItem("rpdsign") || "{}");
+  const tok = await app.acquireTokenSilent({scopes: ["Mail.Send"], account: r.account});
+  const signedAt = Math.floor(Date.now() / 1000);
+  const subject = `QMS SIGN ${st.a.toUpperCase()} ${st.b} ${st.h}`;
+  const body = ["Action: " + st.a, "Change: " + st.b, "Role: " + st.h, "Documents: " + st.d, "Revisions: " + st.r,
+    "Meaning: " + st.m, "Comment: " + st.c, "Signed-at: " + signedAt, "Id-token: " + r.idToken].join("
+");
+  const res = await fetch("https://graph.microsoft.com/v1.0/me/sendMail", {method: "POST",
+    headers: {"Authorization": "Bearer " + tok.accessToken, "Content-Type": "application/json"},
+    body: JSON.stringify({message: {subject, body: {contentType: "Text", content: body},
+      toRecipients: [{emailAddress: {address: CFG.mailbox}}]}, saveToSentItems: true})});
+  if (!res.ok) throw new Error("mail " + res.status);
+  sessionStorage.removeItem("rpdsign");
+  $("status").innerHTML = '<span class="ok">Signed and sent. You will get a confirmation e-mail when it is recorded (within 15 minutes).</span>';
+  $("go").disabled = true;
+}
+async function sign() {
+  const cmt = $("cmt").value.trim();
+  if (A[1] !== "approve" && !cmt) { $("status").innerHTML = '<span class="err">Please write what should change.</span>'; return; }
+  sessionStorage.setItem("rpdsign", JSON.stringify({a: A[1], b: q.get("b"), h: q.get("h"), d: q.get("d") || "", r: q.get("r") || "",
+    m: $("meaning").textContent, c: cmt, back: location.search}));
+  $("go").disabled = true; $("status").textContent = "Opening the Microsoft sign-in...";
+  await app.loginRedirect({scopes: ["openid", "profile", "email", "Mail.Send"], prompt: "login", extraQueryParameters: {max_age: "0"}});
+}
+app.handleRedirectPromise().then(r => {
+  if (r && sessionStorage.getItem("rpdsign")) {
+    const st = JSON.parse(sessionStorage.getItem("rpdsign"));
+    $("cmt").value = st.c; $("status").textContent = "Recording your signature...";
+    return send(r);
+  }
+}).catch(e => { $("status").innerHTML = '<span class="err">Not signed: ' + (e.message || e) + '. Nothing was recorded; try again.</span>'; $("go").disabled = false; });
+$("go").addEventListener("click", sign);
+</script></body></html>
