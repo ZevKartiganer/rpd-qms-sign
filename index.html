@@ -12,19 +12,23 @@ dl{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;margin:10px 0}dt{co
 textarea{width:100%;box-sizing:border-box;min-height:90px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px}
 button{width:100%;padding:14px;font:600 17px "Segoe UI",Arial;border:0;border-radius:8px;color:#fff;background:var(--brand);margin-top:12px}
 button.changes{background:var(--bad)}button:disabled{opacity:.5}
+.pick{display:flex;gap:8px;margin:6px 0 10px}.pick button{margin:0;padding:12px 6px;font-size:15px;background:#fff;color:var(--brand);border:2px solid var(--brand)}
+.pick button.on{background:var(--brand);color:#fff}.pick button.on.changes{background:var(--bad);border-color:var(--bad);color:#fff}.pick button.changes{color:var(--bad);border-color:var(--bad)}
 a{color:var(--brand)}.readbtn{display:block;text-align:center;padding:12px;border:2px solid var(--brand);border-radius:8px;font-weight:600;text-decoration:none}.readbtn.done{border-color:#1d6b2f;color:#1d6b2f}.ok{color:#1d6b2f;font-weight:600}.err{color:var(--bad);font-weight:600}small{color:var(--muted)}
 </style></head>
 <body><main>
 <p class="mark">Robust Product Development - Confidential &amp; Proprietary</p>
 <div class="card">
-  <h1 id="title">RPD QMS electronic signature</h1>
-  <dl><dt>Action</dt><dd id="act"></dd><dt>Documents</dt><dd id="docs"></dd><dt>Revision</dt><dd id="revs"></dd>
+  <h1 id="title">RPD QMS review and e-signature</h1>
+  <dl><dt>Documents</dt><dd id="docs"></dd><dt>Revision</dt><dd id="revs"></dd>
       <dt>Role</dt><dd id="hat"></dd><dt>Change</dt><dd id="branch"></dd></dl>
   <p><a id="read" target="_blank" rel="noopener" class="readbtn">Step 1: open the document to read it</a></p>
   <p id="gate"><small>Step 2 unlocks after you open the document.</small></p>
-  <div class="meaning" id="meaning"></div>
+  <p style="margin:10px 0 0"><b>Step 2: your decision</b></p>
+  <div class="pick"><button type="button" data-a="approve" disabled>Approve</button><button type="button" data-a="changes" class="changes" disabled>Request changes</button><button type="button" data-a="comment" disabled>Comment</button></div>
+  <div class="meaning" id="meaning">Choose a decision after reading the document.</div>
   <label for="cmt" id="cmtlabel">Comment</label><textarea id="cmt" disabled placeholder="Optional for approval; required to request changes or comment"></textarea>
-  <button id="go" disabled>Step 2: sign with Microsoft</button>
+  <button id="go" disabled>Step 3: sign with Microsoft</button>
   <p><small>You will be asked to sign in again (user name, password and the usual verification). That fresh sign-in is your
   electronic signature under 21 CFR Part 11: it is unique to you and is recorded with your printed name, the date and time,
   and the meaning above. You agreed to this in your e-signature agreement (TPL-01).</small></p>
@@ -36,23 +40,36 @@ a{color:var(--brand)}.readbtn{display:block;text-align:center;padding:12px;borde
 const CFG = {clientId: "753fe0af-9a5e-4682-9b3b-29477b2dbb76", tenantId: "fa44ea35-23b7-40af-bd48-92e2ddd019f3", mailbox: "quality@robustproductdevelopment.com"};
 const saved = JSON.parse(sessionStorage.getItem("rpdsign") || "null");
 const q = new URLSearchParams(saved ? saved.back : location.search);
-const A = {approve: ["Approve", "approve"], changes: ["Request changes", "changes"], comment: ["Comment", "comment"]}[q.get("a")] || ["Approve", "approve"];
+// the e-mail has one REVIEW NOW button (a=review): the decision is made here, after reading. Older links that
+// carry a=approve / changes / comment only pre-select that decision.
+const NAMES = {approve: "Approve", changes: "Request changes", comment: "Comment"};
+let A = NAMES[q.get("a")] ? [NAMES[q.get("a")], q.get("a")] : null;
 const MEAN = {author: "I authored this revision and it is ready for review.", ENG: "Engineering approval: technically correct and complete.",
   DA: "Design assurance approval: design controls and traceability are met.", QA: "Quality approval: complies with the QMS and regulations.",
   RA: "Regulatory approval: regulatory requirements are met.", OPS: "Operations approval: can be built, inspected and supported as written.",
   MGT: "Management approval: resources and risk accepted for release."};
 const $ = id => document.getElementById(id);
-$("act").textContent = A[0]; $("docs").textContent = q.get("d") || ""; $("revs").textContent = q.get("r") || "";
+$("docs").textContent = q.get("d") || ""; $("revs").textContent = q.get("r") || "";
 $("hat").textContent = q.get("h") || ""; $("branch").textContent = q.get("b") || ""; $("read").href = q.get("l") || "#";
 const READKEY = "rpdread:" + (q.get("b") || "") + ":" + (q.get("h") || "") + ":" + (q.get("r") || "");
-function unlock() { $("cmt").disabled = false; $("go").disabled = false; $("read").classList.add("done");
-  $("read").textContent = "Document opened (open it again)"; $("gate").innerHTML = "<small>You opened the document. You can now comment and sign.</small>"; }
+let opened = false;
+function unlock() { opened = true; $("cmt").disabled = false; document.querySelectorAll(".pick button").forEach(b => b.disabled = false);
+  $("go").disabled = !A; $("read").classList.add("done");
+  $("read").textContent = "Document opened (open it again)"; $("gate").innerHTML = "<small>You opened the document. Now choose your decision and sign.</small>"; }
 if (!q.get("l")) { $("gate").innerHTML = '<span class="err">This link has no document. Use the button in the QMS e-mail.</span>'; }
 $("read").addEventListener("click", () => { try { sessionStorage.setItem(READKEY, String(Date.now())); } catch (e) {} unlock(); });
 try { if (sessionStorage.getItem(READKEY)) unlock(); } catch (e) {}
-$("meaning").textContent = A[1] === "approve" ? (MEAN[q.get("h")] || "Approval.") :
-  A[1] === "changes" ? "I do not approve this revision; the author must change it as described below." : "My comment for the author (no approval).";
-if (A[1] !== "approve") { $("go").className = A[1] === "changes" ? "changes" : ""; }
+function choose(a) {
+  A = [NAMES[a], a];
+  document.querySelectorAll(".pick button").forEach(b => b.classList.toggle("on", b.dataset.a === a));
+  $("meaning").textContent = a === "approve" ? (MEAN[q.get("h")] || "Approval.") :
+    a === "changes" ? "I do not approve this revision; the author must change it as described below." : "My comment for the author (no approval).";
+  $("go").className = a === "changes" ? "changes" : ""; $("go").textContent = "Step 3: sign with Microsoft (" + NAMES[a] + ")";
+  $("cmtlabel").textContent = a === "approve" ? "Comment (optional)" : "Comment (required)";
+  if (opened) $("go").disabled = false;
+}
+document.querySelectorAll(".pick button").forEach(b => b.addEventListener("click", () => choose(b.dataset.a)));
+if (A) choose(A[1]);
 const app = new msal.PublicClientApplication({auth: {clientId: CFG.clientId, authority: "https://login.microsoftonline.com/" + CFG.tenantId,
   redirectUri: location.origin + location.pathname}, cache: {cacheLocation: "localStorage"}});
 async function send(r, st) {
@@ -73,6 +90,7 @@ async function send(r, st) {
 }
 async function sign() {
   if ($("go").disabled) return;
+  if (!A) { $("status").innerHTML = '<span class="err">Choose Approve, Request changes or Comment first.</span>'; return; }
   if (CFG.clientId.startsWith("__")) { $("status").innerHTML = '<span class="err">Signing is not switched on yet (the QMS go-live is not finished). Nothing was recorded.</span>'; return; }
   const cmt = $("cmt").value.trim();
   if (A[1] !== "approve" && !cmt) { $("status").innerHTML = '<span class="err">Please write what should change.</span>'; return; }
@@ -99,7 +117,7 @@ app.handleRedirectPromise().then(r => {
   try { st = JSON.parse(sessionStorage.getItem("rpdsign") || "null") || JSON.parse(localStorage.getItem("rpdsign:" + (r.state || "")) || "null"); } catch (e) {}
   try { if (r.state) localStorage.removeItem("rpdsign:" + r.state); } catch (e) {}
   if (!st || !st.b) { failed("the sign-in finished, but this page lost which document you were signing. Open the button in the e-mail again."); return; }
-  $("act").textContent = ({approve: "Approve", changes: "Request changes", comment: "Comment"})[st.a] || st.a;
+  if (NAMES[st.a]) choose(st.a);
   $("docs").textContent = st.d; $("revs").textContent = st.r; $("hat").textContent = st.h; $("branch").textContent = st.b;
   $("meaning").textContent = st.m; $("cmt").value = st.c; $("status").textContent = "Recording your signature...";
   return send(r, st);
