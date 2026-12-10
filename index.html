@@ -14,11 +14,21 @@ button{width:100%;padding:14px;font:600 17px "Segoe UI",Arial;border:0;border-ra
 button.changes{background:var(--bad)}button:disabled{opacity:.5}
 .pick{display:flex;gap:8px;margin:6px 0 10px}.pick button{margin:0;padding:12px 6px;font-size:15px;background:#fff;color:var(--brand);border:2px solid var(--brand)}
 .pick button.on{background:var(--brand);color:#fff}.pick button.on.changes{background:var(--bad);border-color:var(--bad);color:#fff}.pick button.changes{color:var(--bad);border-color:var(--bad)}
+.item{border-top:1px solid var(--line);padding:10px 0}.item:first-child{border-top:0}.item b{display:block}
+.rv{display:inline-block;margin-top:8px;padding:10px 22px;background:var(--brand);color:#fff;border-radius:6px;text-decoration:none;font-weight:600}
+table.ch{width:100%;border-collapse:collapse;font-size:14px}table.ch td,table.ch th{border-top:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
 a{color:var(--brand)}.readbtn{display:block;text-align:center;padding:12px;border:2px solid var(--brand);border-radius:8px;font-weight:600;text-decoration:none}.readbtn.done{border-color:#1d6b2f;color:#1d6b2f}.ok{color:#1d6b2f;font-weight:600}.err{color:var(--bad);font-weight:600}small{color:var(--muted)}
 </style></head>
 <body><main>
 <p class="mark">Robust Product Development - Confidential &amp; Proprietary</p>
-<div class="card">
+<div class="card" id="minecard" hidden>
+  <h1>My open QMS items</h1>
+  <p id="minestatus"><small>Loading...</small></p>
+  <div id="minelist"></div>
+  <p><button id="minesignin" type="button" hidden>Sign in with Microsoft to see your items</button></p>
+</div>
+<div class="card" id="chcard" hidden><h1>Changes in review</h1><div id="chlist"></div></div>
+<div class="card" id="signcard">
   <h1 id="title">RPD QMS review and e-signature</h1>
   <dl><dt>Documents</dt><dd id="docs"></dd><dt>Revision</dt><dd id="revs"></dd>
       <dt>Role</dt><dd id="hat"></dd><dt>Change</dt><dd id="branch"></dd></dl>
@@ -37,7 +47,8 @@ a{color:var(--brand)}.readbtn{display:block;text-align:center;padding:12px;borde
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js" integrity="sha384-OJTwghM0Gh3Zc+gmd6l0lz1pFw9KuHHq0mSEZgmQEKgMnuSWWDb3bU9KzuD7w2hU" crossorigin="anonymous"></script>
 <script>
-const CFG = {clientId: "753fe0af-9a5e-4682-9b3b-29477b2dbb76", tenantId: "fa44ea35-23b7-40af-bd48-92e2ddd019f3", mailbox: "quality@robustproductdevelopment.com"};
+const CFG = {clientId: "753fe0af-9a5e-4682-9b3b-29477b2dbb76", tenantId: "fa44ea35-23b7-40af-bd48-92e2ddd019f3", mailbox: "quality@robustproductdevelopment.com",
+  actions: "https://graph.microsoft.com/v1.0/sites/robustproductdevelopmentcom.sharepoint.com:/sites/RobustProductDevelopment:/drive/root:/QMS-Proposal/RPD%20QMS/9%20System/Notifications/open-actions.json:/content"};   // Graph address of 9 System/Notifications/open-actions.json (written by qms.py status)
 const saved = JSON.parse(sessionStorage.getItem("rpdsign") || "null");
 const q = new URLSearchParams(saved ? saved.back : location.search);
 // the e-mail has one REVIEW NOW button (a=review): the decision is made here, after reading. Older links that
@@ -111,8 +122,48 @@ function failed(msg) {
   $("again").addEventListener("click", () => { location.href = location.origin + location.pathname + ((saved && saved.back) || location.search); });
   $("go").disabled = false;
 }
+// ---- "My open QMS items" (?v=mine): reads open-actions.json from the QMS SharePoint folder with the person's own
+// Microsoft sign-in (read-only); shows their rows, each with its Review Now button. Nothing is stored or sent.
+const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+const MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const dmy = t => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ""); return m ? m[3] + "-" + MON[+m[2] - 1] + "-" + m[1] : (t || ""); };
+const MINE = new URLSearchParams(location.search).get("v") === "mine";
+async function showMine(token, account) {
+  $("signcard").hidden = true; $("minecard").hidden = false; $("minesignin").hidden = true;
+  if (CFG.actions.startsWith("__")) { $("minestatus").innerHTML = '<span class="err">The live list is not switched on yet.</span>'; return; }
+  const res = await fetch(CFG.actions, {headers: {"Authorization": "Bearer " + token}, cache: "no-store"});
+  if (!res.ok) { $("minestatus").innerHTML = '<span class="err">Could not read the QMS status (' + res.status + '). Use QMS-Status.xlsx.</span>'; return; }
+  const data = await res.json();
+  const me = (account.username || "").toLowerCase();
+  const mine = data.actions.filter(x => (x.email || "").toLowerCase() === me);
+  const when = new Date(data.generated.replace("Z", ":00Z"));
+  $("minestatus").innerHTML = "<small>" + esc(account.name || me) + " &middot; status of " + esc(when.getDate().toString().padStart(2, "0") + "-" + MON[when.getMonth()] + "-" + when.getFullYear() + " " + when.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})) +
+    " (updated every 15 minutes, and after every signature)</small>";
+  $("minelist").innerHTML = mine.length ? mine.map(x => '<div class="item"><b>' + esc(x.action) + "</b>" + esc(x.document) +
+      (x.rev ? " rev " + esc(x.rev) : "") + (x.branch && x.branch.startsWith("change/") ? "<br><small>Change: " + esc(x.branch.split("/").pop()) + "</small>" : "") +
+      ((x.detail || "").split("Press Review Now")[0].trim() ? "<br><small>" + esc(x.detail.split("Press Review Now")[0].trim()) + "</small>" : "") + (x.since ? "<br><small>Waiting since " + esc(dmy(x.since)) + "</small>" : "") + "<br>" +
+      (x.review ? '<a class="rv" href="' + esc(x.review) + '">REVIEW NOW</a>' :
+       x.button ? '<a class="rv" href="' + esc(x.button) + '">DONE</a> ' + (x.link ? '<a href="' + esc(x.link) + '" target="_blank" rel="noopener">Open the document</a>' : "") :
+       x.link ? '<a class="rv" href="' + esc(x.link) + '" target="_blank" rel="noopener">OPEN</a>' : "") + "</div>").join("")
+    : '<p class="ok">Nothing is waiting for you.</p>';
+  $("chcard").hidden = !(data.changes || []).length;
+  $("chlist").innerHTML = '<table class="ch"><tr><th>Change</th><th>Waiting for</th></tr>' + (data.changes || []).map(c =>
+    "<tr><td><b>" + esc(c.change) + "</b><br><small>" + esc(c.documents) + "</small></td><td>" + esc(c.waiting_for || c.status) +
+    "<br><small>" + esc(c.status) + "</small></td></tr>").join("") + "</table>";
+}
+async function mineStart() {
+  $("signcard").hidden = true; $("minecard").hidden = false;
+  const acct = app.getAllAccounts()[0];
+  if (acct) {
+    try { const t = await app.acquireTokenSilent({scopes: ["Files.Read.All"], account: acct}); return showMine(t.accessToken, acct); } catch (e) {}
+  }
+  $("minestatus").innerHTML = "<small>Sign in once with your RPD Microsoft account to see what is waiting for you.</small>";
+  $("minesignin").hidden = false;
+}
+$("minesignin").addEventListener("click", () => app.loginRedirect({scopes: ["openid", "profile", "email", "Files.Read.All"], state: "mine"}));
 app.handleRedirectPromise().then(r => {
-  if (!r) return;
+  if (r && r.state === "mine") return showMine(r.accessToken, r.account);
+  if (!r) { if (MINE && !saved) mineStart(); return; }
   let st = null;
   try { st = JSON.parse(sessionStorage.getItem("rpdsign") || "null") || JSON.parse(localStorage.getItem("rpdsign:" + (r.state || "")) || "null"); } catch (e) {}
   try { if (r.state) localStorage.removeItem("rpdsign:" + r.state); } catch (e) {}
