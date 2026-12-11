@@ -48,7 +48,8 @@ a{color:var(--brand)}.readbtn{display:block;text-align:center;padding:12px;borde
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js" integrity="sha384-OJTwghM0Gh3Zc+gmd6l0lz1pFw9KuHHq0mSEZgmQEKgMnuSWWDb3bU9KzuD7w2hU" crossorigin="anonymous"></script>
 <script>
 const CFG = {clientId: "753fe0af-9a5e-4682-9b3b-29477b2dbb76", tenantId: "fa44ea35-23b7-40af-bd48-92e2ddd019f3", mailbox: "quality@robustproductdevelopment.com",
-  actions: "https://graph.microsoft.com/v1.0/sites/robustproductdevelopmentcom.sharepoint.com:/sites/RobustProductDevelopment:/drive/root:/QMS-Proposal/RPD%20QMS/9%20System/Notifications/open-actions.json:/content"};   // Graph address of 9 System/Notifications/open-actions.json (written by qms.py status)
+  site: "https://graph.microsoft.com/v1.0/sites/robustproductdevelopmentcom.sharepoint.com:/sites/RobustProductDevelopment", actions: "QMS-Proposal/RPD QMS/9 System/Notifications/open-actions.json"};   // the QMS SharePoint site (Graph) and the path of
+  // 9 System/Notifications/open-actions.json in its document library (written by qms.py status)
 const saved = JSON.parse(sessionStorage.getItem("rpdsign") || "null");
 const q = new URLSearchParams(saved ? saved.back : location.search);
 // the e-mail has one REVIEW NOW button (a=review): the decision is made here, after reading. Older links that
@@ -130,9 +131,17 @@ const dmy = t => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ""); return m 
 const MINE = new URLSearchParams(location.search).get("v") === "mine";
 async function showMine(token, account) {
   $("signcard").hidden = true; $("minecard").hidden = false; $("minesignin").hidden = true;
-  if (CFG.actions.startsWith("__")) { $("minestatus").innerHTML = '<span class="err">The live list is not switched on yet.</span>'; return; }
-  const res = await fetch(CFG.actions, {headers: {"Authorization": "Bearer " + token}, cache: "no-store"});
-  if (!res.ok) { $("minestatus").innerHTML = '<span class="err">Could not read the QMS status (' + res.status + '). Use QMS-Status.xlsx.</span>'; return; }
+  if (CFG.site.startsWith("__")) { $("minestatus").innerHTML = '<span class="err">The live list is not switched on yet.</span>'; return; }
+  const H = {headers: {"Authorization": "Bearer " + token}, cache: "no-store"};
+  const bad = async (r, what) => { let m = ""; try { m = ((await r.json()).error || {}).message || ""; } catch (e) {}
+    $("minestatus").innerHTML = '<span class="err">Could not read the QMS status (' + what + " " + r.status + (m ? ": " + esc(m) : "") +
+      '). Use QMS-Status.xlsx meanwhile.</span>'; };
+  const sr = await fetch(CFG.site + "?$select=id", H);                       // 1. the site's id
+  if (!sr.ok) return bad(sr, "site");
+  const site = await sr.json();
+  const res = await fetch("https://graph.microsoft.com/v1.0/sites/" + site.id + "/drive/root:/" +
+    CFG.actions.split("/").map(encodeURIComponent).join("/") + ":/content", H);   // 2. the file in its document library
+  if (!res.ok) return bad(res, "file");
   const data = await res.json();
   const me = (account.username || "").toLowerCase();
   const mine = data.actions.filter(x => (x.email || "").toLowerCase() === me);
