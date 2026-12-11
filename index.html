@@ -128,6 +128,8 @@ function failed(msg) {
 const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 const dmy = t => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ""); return m ? m[3] + "-" + MON[+m[2] - 1] + "-" + m[1] : (t || ""); };
+const localDay = t => { if (!t) return ""; const d = new Date(String(t).replace(" ", "T").replace(/Z?$/, "Z"));   // UTC -> the reader's day
+  return isNaN(d) ? "" : String(d.getDate()).padStart(2, "0") + "-" + MON[d.getMonth()] + "-" + d.getFullYear(); };
 const MINE = new URLSearchParams(location.search).get("v") === "mine";
 async function showMine(token, account) {
   $("signcard").hidden = true; $("minecard").hidden = false; $("minesignin").hidden = true;
@@ -150,7 +152,7 @@ async function showMine(token, account) {
     " (updated every 15 minutes, and after every signature)</small>";
   $("minelist").innerHTML = mine.length ? mine.map(x => '<div class="item"><b>' + esc(x.action) + "</b>" + esc(x.document) +
       (x.rev ? " rev " + esc(x.rev) : "") + (x.branch && x.branch.startsWith("change/") ? "<br><small>Change: " + esc(x.branch.split("/").pop()) + "</small>" : "") +
-      ((x.detail || "").split("Press Review Now")[0].trim() ? "<br><small>" + esc(x.detail.split("Press Review Now")[0].trim()) + "</small>" : "") + (x.since ? "<br><small>Waiting since " + esc(dmy(x.since)) + "</small>" : "") + "<br>" +
+      ((x.detail || "").split("Press Review Now")[0].trim() ? "<br><small>" + esc(x.detail.split("Press Review Now")[0].trim()) + "</small>" : "") + (x.since ? "<br><small>Waiting since " + esc(localDay(x.since_utc) || dmy(x.since)) + "</small>" : "") + "<br>" +
       (x.review ? '<a class="rv" href="' + esc(x.review) + '">REVIEW NOW</a>' :
        x.button ? '<a class="rv" href="' + esc(x.button) + '">DONE</a> ' + (x.link ? '<a href="' + esc(x.link) + '" target="_blank" rel="noopener">Open the document</a>' : "") :
        x.link ? '<a class="rv" href="' + esc(x.link) + '" target="_blank" rel="noopener">OPEN</a>' : "") + "</div>").join("")
