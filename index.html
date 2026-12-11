@@ -15,6 +15,7 @@ button.changes{background:var(--bad)}button:disabled{opacity:.5}
 .pick{display:flex;gap:8px;margin:6px 0 10px}.pick button{margin:0;padding:12px 6px;font-size:15px;background:#fff;color:var(--brand);border:2px solid var(--brand)}
 .pick button.on{background:var(--brand);color:#fff}.pick button.on.changes{background:var(--bad);border-color:var(--bad);color:#fff}.pick button.changes{color:var(--bad);border-color:var(--bad)}
 .item{border-top:1px solid var(--line);padding:10px 0}.item:first-child{border-top:0}.item b{display:block}
+.pb{display:inline-block;margin-top:6px;padding:6px 14px;border:2px solid var(--bad);color:var(--bad);border-radius:6px;text-decoration:none;font-weight:600;font-size:14px}
 .rv{display:inline-block;margin-top:8px;padding:10px 22px;background:var(--brand);color:#fff;border-radius:6px;text-decoration:none;font-weight:600}
 table.ch{width:100%;border-collapse:collapse;font-size:14px}table.ch td,table.ch th{border-top:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
 a{color:var(--brand)}.readbtn{display:block;text-align:center;padding:12px;border:2px solid var(--brand);border-radius:8px;font-weight:600;text-decoration:none}.readbtn.done{border-color:#1d6b2f;color:#1d6b2f}.ok{color:#1d6b2f;font-weight:600}.err{color:var(--bad);font-weight:600}small{color:var(--muted)}
@@ -74,9 +75,12 @@ try { if (sessionStorage.getItem(READKEY)) unlock(); } catch (e) {}
 function choose(a) {
   A = [NAMES[a], a];
   document.querySelectorAll(".pick button").forEach(b => b.classList.toggle("on", b.dataset.a === a));
+  const au = q.get("h") === "author";
   $("meaning").textContent = a === "approve" ? (MEAN[q.get("h")] || "Approval.") :
-    a === "changes" ? "I do not approve this revision; the author must change it as described below." : "My comment for the author (no approval).";
-  $("go").className = a === "changes" ? "changes" : ""; $("go").textContent = "Step 3: sign with Microsoft (" + NAMES[a] + ")";
+    a === "changes" ? (au ? "I pull my change back to edit it; reviewers are paused until I edit it or sign again." :
+                      "I do not approve this revision; the author must change it as described below.") : "My comment for the author (no approval).";
+  $("go").className = a === "changes" ? "changes" : "";
+  $("go").textContent = "Step 3: sign with Microsoft (" + (au && a === "changes" ? "Pull back to edit" : NAMES[a]) + ")";
   $("cmtlabel").textContent = a === "approve" ? "Comment (optional)" : "Comment (required)";
   if (opened) $("go").disabled = false;
 }
@@ -105,7 +109,8 @@ async function sign() {
   if (!A) { $("status").innerHTML = '<span class="err">Choose Approve, Request changes or Comment first.</span>'; return; }
   if (CFG.clientId.startsWith("__")) { $("status").innerHTML = '<span class="err">Signing is not switched on yet (the QMS go-live is not finished). Nothing was recorded.</span>'; return; }
   const cmt = $("cmt").value.trim();
-  if (A[1] !== "approve" && !cmt) { $("status").innerHTML = '<span class="err">Please write what should change.</span>'; return; }
+  if (A[1] !== "approve" && !cmt) { $("status").innerHTML = '<span class="err">' + (q.get("h") === "author" && A[1] === "changes" ?
+    "Please write why you are pulling it back (the reviewers see it)." : "Please write what should change.") + '</span>'; return; }
   const st = {a: A[1], b: q.get("b"), h: q.get("h"), d: q.get("d") || "", r: q.get("r") || "",
     m: $("meaning").textContent, c: cmt, back: location.search};
   // the choice and comment stay in this browser (any length); only a short id travels in the sign-in request, so a
@@ -160,7 +165,9 @@ async function showMine(token, account) {
   $("chcard").hidden = !(data.changes || []).length;
   $("chlist").innerHTML = '<table class="ch"><tr><th>Change</th><th>Waiting for</th></tr>' + (data.changes || []).map(c =>
     "<tr><td><b>" + esc(c.change) + "</b><br><small>" + esc(c.documents) + "</small></td><td>" + esc(c.waiting_for || c.status) +
-    "<br><small>" + esc(c.status) + "</small></td></tr>").join("") + "</table>";
+    "<br><small>" + esc(c.status) + "</small>" +
+    (c.pullback && (c.author_email || "") === me ? '<br><a class="pb" href="' + esc(c.pullback) + '">Pull back to edit</a>' : "") +
+    "</td></tr>").join("") + "</table>";
 }
 async function mineStart() {
   $("signcard").hidden = true; $("minecard").hidden = false;
